@@ -56,9 +56,17 @@ export function hasSameOrigin(request: Request): boolean {
   if (!origin) return false;
   try {
     const target = new URL(request.url);
+    if (process.env.TRUST_PROXY_HEADERS === "true") {
+      const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",", 1)[0]?.trim().toLowerCase();
+      if (forwardedProtocol === "http" || forwardedProtocol === "https") target.protocol = `${forwardedProtocol}:`;
+    }
     // Next.js 可将监听地址规范化为 localhost；浏览器实际来源由 Host 确定。
     const host = request.headers.get("host");
-    if (host) target.host = host;
+    if (host) {
+      const authority = new URL(`${target.protocol}//${host}`);
+      target.hostname = authority.hostname;
+      target.port = authority.port;
+    }
     return new URL(origin).origin === target.origin;
   }
   catch { return false; }

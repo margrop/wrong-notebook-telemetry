@@ -35,6 +35,8 @@ npm run dev
 
 `npm run db:migrate` 用 libSQL 写事务和校验和保护迁移历史，重复执行不清库。构建不自动迁移。生产和 Preview 必须使用不同数据库。
 
+自建生产部署必须通过 HTTPS 反向代理访问；代理清洗并重写 `X-Forwarded-For`、`X-Forwarded-Proto` 后才能设置 `TRUST_PROXY_HEADERS=true`，应用端口不应绕过代理直连。
+
 ## 接口
 
 | 路径 | 方法 | 访问 |

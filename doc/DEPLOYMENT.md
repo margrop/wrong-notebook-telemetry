@@ -58,7 +58,7 @@ vercel firewall publish
 
 ## 自建 Node.js
 
-运行 `npm ci --registry=https://registry.npmjs.org`，配置 `.env.local`，显式迁移后构建并 `npm start`。生产通过 HTTPS 反向代理访问；默认仅监听 127.0.0.1。代理必须删除外来转发头并写入真实的 `X-Forwarded-For`，再设置 `TRUST_PROXY_HEADERS=true`；应用端口不得允许绕过代理直连。
+运行 `npm ci --registry=https://registry.npmjs.org`，配置 `.env.local`，显式迁移后构建并 `npm start`。生产通过 HTTPS 反向代理访问；默认仅监听 127.0.0.1。代理必须删除外来转发头并重写真实的 `X-Forwarded-For` 与 `X-Forwarded-Proto`，再设置 `TRUST_PROXY_HEADERS=true`；应用端口不得允许绕过代理直连。
 
 自建平台不会执行 Vercel Cron。自行配置每天一次的调度器，用 Secret 管理工具注入 `Authorization: Bearer` 调用 `/api/cron/maintain`，不要将令牌明文写入 crontab 或仓库。数据库文件使用持久化路径并安排备份。
 

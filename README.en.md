@@ -33,6 +33,8 @@ npm run dev
 
 Open `http://127.0.0.1:3000/dashboard` and sign in. Development permits an HTTP session cookie; production requires HTTPS with a Secure cookie. Missing credentials fail closed. Migrations use libSQL write transactions and immutable checksums, preserve existing data, and are never run automatically during builds. Keep Production and Preview databases separate.
 
+Self-hosted production deployments must be served through an HTTPS reverse proxy. Only enable `TRUST_PROXY_HEADERS=true` after the proxy sanitizes and rewrites `X-Forwarded-For` and `X-Forwarded-Proto`; the application port should not bypass the proxy.
+
 ## Endpoints
 
 | Path | Method | Access |
