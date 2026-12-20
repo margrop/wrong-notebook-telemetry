@@ -31,7 +31,7 @@ npm run db:migrate
 npm run dev
 ```
 
-打开 `http://127.0.0.1:3000/dashboard`，用刚才设置的密码登录。开发 Cookie 允许本地 HTTP；生产 Cookie 强制 Secure，正式运行需 HTTPS。未配置凭据时关闭看板访问。
+打开 `http://127.0.0.1:3000/dashboard`，用刚才设置的密码登录。开发 Cookie 允许本地 HTTP；生产公网与 HTTPS Cookie 强制 Secure，局域网明文 HTTP（如 `192.168.x.x`、`10.x.x.x`、`172.16-31.x.x`、`.local`）自动使用独立的非 Secure `HttpOnly` 会话 Cookie。未配置凭据时关闭看板访问。
 
 `npm run db:migrate` 用 libSQL 写事务和校验和保护迁移历史，重复执行不清库。构建不自动迁移。生产和 Preview 必须使用不同数据库。
 

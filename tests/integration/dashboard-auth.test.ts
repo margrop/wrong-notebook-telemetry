@@ -40,6 +40,39 @@ describe("维护者鉴权与写接口", () => {
     const exited = await logout(request("/api/dashboard/logout", {}));
     expect(exited.headers.get("set-cookie")).toContain("Max-Age=0");
   });
+  it("生产环境下局域网 HTTP 登录可建立并校验会话，公网域名不接受局域网 Cookie", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const lanOrigin = "http://192.168.1.50:3000";
+    const loggedIn = await login(new Request("http://localhost:3000/api/dashboard/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", host: "192.168.1.50:3000", origin: lanOrigin },
+      body: JSON.stringify({ password }),
+    }));
+    expect(loggedIn.status).toBe(200);
+    const setCookie = loggedIn.headers.get("set-cookie")!;
+    expect(setCookie).toContain("wn-telemetry-lan=");
+    expect(setCookie).not.toContain("Secure");
+    const cookiePair = setCookie.split(";")[0];
+
+    const patch = createSettingsHandler(() => database.db);
+    const patched = await patch(new Request("http://localhost:3000/api/dashboard/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", host: "192.168.1.50:3000", origin: lanOrigin, cookie: cookiePair },
+      body: JSON.stringify(settings),
+    }));
+    expect(patched.status).toBe(200);
+
+    // 公网域名请求不接受非 Secure 的局域网 Cookie
+    expect(requestIsAuthenticated(new Request("http://localhost:3000/api/dashboard/settings", {
+      headers: { host: "telemetry.example", cookie: cookiePair },
+    }))).toBe(false);
+
+    const exited = await logout(new Request("http://localhost:3000/api/dashboard/logout", {
+      method: "POST",
+      headers: { host: "192.168.1.50:3000", origin: lanOrigin },
+    }));
+    expect(exited.headers.get("set-cookie")).toContain("wn-telemetry-lan=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
+  });
   it("五次失败后限流，携带退避秒数", async () => {
     for (let index = 0; index < 5; index++) expect((await login(request("/api/dashboard/login", { password: "wrong" }))).status).toBe(401);
     const response = await login(request("/api/dashboard/login", { password }));

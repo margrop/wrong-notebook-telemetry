@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { PrismaClient } from "@prisma/client";
 import { apiError, jsonResponse } from "@/lib/api-errors";
-import { createDashboardSession, getAuthConfig, requestIsAuthenticated, sessionCookie, verifyPassword } from "@/lib/dashboard-auth";
+import { createDashboardSession, getAuthConfig, requestIsAuthenticated, SESSION_MAX_AGE, sessionCookie, verifyPassword } from "@/lib/dashboard-auth";
 import { bodyErrorResponse, hasSameOrigin, readJsonBody } from "@/lib/http";
 import { logger } from "@/lib/logger";
 import { loginLimiter, requestRateKey } from "@/lib/rate-limit";
@@ -20,7 +20,7 @@ export async function login(request: Request): Promise<Response> {
     if (!body.success) return apiError("INVALID_INPUT", "请输入有效密码", 400);
     if (!await verifyPassword(body.data.password, config)) return apiError("INVALID_CREDENTIALS", "密码不正确", 401);
     loginLimiter.reset(key);
-    return jsonResponse({ ok: true }, 200, { "Set-Cookie": sessionCookie(createDashboardSession(config)) });
+    return jsonResponse({ ok: true }, 200, { "Set-Cookie": sessionCookie(createDashboardSession(config), SESSION_MAX_AGE, request) });
   } catch (error) {
     const bodyError = bodyErrorResponse(error);
     if (bodyError) return bodyError;
@@ -31,7 +31,7 @@ export async function login(request: Request): Promise<Response> {
 
 export async function logout(request: Request): Promise<Response> {
   if (!hasSameOrigin(request)) return apiError("ORIGIN_DENIED", "请求来源不合法", 403);
-  return jsonResponse({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+  return jsonResponse({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0, request) });
 }
 
 function protectWrite(request: Request): Response | undefined {

@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { apiError } from "@/lib/api-errors";
 
 export class RequestBodyError extends Error {
@@ -51,23 +52,72 @@ export function bodyErrorResponse(error: unknown): Response | undefined {
   return error instanceof RequestBodyError ? apiError(error.code, error.message, error.status) : undefined;
 }
 
-export function hasSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
+export function isLanHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!normalized) return false;
+  if (isIP(normalized) === 4) {
+    const [a, b] = normalized.split(".").map(Number);
+    return a === 10
+      || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168)
+      || (a === 169 && b === 254);
+  }
+  if (isIP(normalized) === 6) {
+    return /^f[cd][0-9a-f]{2}:/.test(normalized) || /^fe[89ab][0-9a-f]:/.test(normalized);
+  }
+  return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.local$/.test(normalized);
+}
+
+export function resolveRequestOrigin(request: Request): URL | undefined {
   try {
     const target = new URL(request.url);
-    if (process.env.TRUST_PROXY_HEADERS === "true") {
+    const trustProxy = process.env.TRUST_PROXY_HEADERS === "true";
+    if (trustProxy) {
       const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",", 1)[0]?.trim().toLowerCase();
       if (forwardedProtocol === "http" || forwardedProtocol === "https") target.protocol = `${forwardedProtocol}:`;
     }
     // Next.js 可将监听地址规范化为 localhost；浏览器实际来源由 Host 确定。
-    const host = request.headers.get("host");
+    const host = (trustProxy ? request.headers.get("x-forwarded-host")?.split(",", 1)[0]?.trim() : undefined)
+      || request.headers.get("host");
     if (host) {
       const authority = new URL(`${target.protocol}//${host}`);
       target.hostname = authority.hostname;
       target.port = authority.port;
     }
-    return new URL(origin).origin === target.origin;
+    return target;
   }
+  catch { return undefined; }
+}
+
+export function isLanHttpOrigin(headers: Headers, requestUrl?: string): boolean {
+  if (process.env.VERCEL === "1") return false;
+  const trustProxy = process.env.TRUST_PROXY_HEADERS === "true";
+  let protocol = "http:";
+  let hostname = "";
+  try {
+    if (requestUrl) {
+      const parsed = new URL(requestUrl);
+      protocol = parsed.protocol;
+      hostname = parsed.hostname;
+    }
+    if (trustProxy) {
+      const forwardedProtocol = headers.get("x-forwarded-proto")?.split(",", 1)[0]?.trim().toLowerCase();
+      if (forwardedProtocol === "http" || forwardedProtocol === "https") protocol = `${forwardedProtocol}:`;
+    }
+    if (protocol !== "http:") return false;
+    const host = (trustProxy ? headers.get("x-forwarded-host")?.split(",", 1)[0]?.trim() : undefined)
+      || headers.get("host");
+    if (host) hostname = new URL(`http://${host}`).hostname;
+    return isLanHostname(hostname);
+  }
+  catch { return false; }
+}
+
+export function hasSameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  const target = resolveRequestOrigin(request);
+  if (!target) return false;
+  try { return new URL(origin).origin === target.origin; }
   catch { return false; }
 }
