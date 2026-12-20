@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDashboardSession, getAuthConfig, sessionCookie, verifyDashboardSession } from "@/lib/dashboard-auth";
+import { createDashboardSession, getAuthConfig, sessionCookie, sessionCookieNameForHeaders, verifyDashboardSession } from "@/lib/dashboard-auth";
 
 afterEach(() => vi.unstubAllEnvs());
 const config = { secret: "s".repeat(40), passwordHash: "test-hash-context" };
@@ -23,5 +23,21 @@ describe("看板会话", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(sessionCookie("test")).toBe("__Host-wn-telemetry=test; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800; Secure");
     expect(sessionCookie("", 0)).toContain("Max-Age=0");
+  });
+  it("生产环境下局域网明文 HTTP 使用独立非 Secure Cookie，公网与 HTTPS 保持 Secure", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "");
+    const lanRequest = new Request("http://localhost:3000/api/dashboard/login", { headers: { host: "192.168.1.20:3000" } });
+    expect(sessionCookie("test", 604800, lanRequest)).toBe("wn-telemetry-lan=test; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800");
+    expect(sessionCookieNameForHeaders(new Headers({ host: "192.168.1.20:3000" }))).toBe("wn-telemetry-lan");
+
+    const publicRequest = new Request("http://localhost:3000/api/dashboard/login", { headers: { host: "telemetry.example" } });
+    expect(sessionCookie("test", 604800, publicRequest)).toBe("__Host-wn-telemetry=test; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800; Secure");
+
+    vi.stubEnv("TRUST_PROXY_HEADERS", "true");
+    const lanHttpsRequest = new Request("http://localhost:3000/api/dashboard/login", {
+      headers: { host: "192.168.1.20:3000", "x-forwarded-proto": "https" },
+    });
+    expect(sessionCookie("test", 604800, lanHttpsRequest)).toBe("__Host-wn-telemetry=test; Path=/; HttpOnly; SameSite=Strict; Max-Age=604800; Secure");
   });
 });

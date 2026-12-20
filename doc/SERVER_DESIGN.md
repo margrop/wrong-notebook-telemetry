@@ -66,7 +66,7 @@ flowchart LR
 
 - 应用限流：ingest 每来源每分钟 10 次；登录每来源 15 分钟最多 5 次失败。计数只在函数进程内，最多 10,000 个键；容量满时拒绝新来源，过期后回收。
 - Vercel 只信任平台清洗的 `x-vercel-forwarded-for`。本地默认所有调用共用 unknown 桶。自建反向代理启用 `TRUST_PROXY_HEADERS=true` 前必须清洗并重写转发头，且禁止绕过代理直连应用。
-- 登录使用 bcrypt，七天 HMAC 签名 Cookie。Cookie HttpOnly、SameSite=Strict；生产为 Secure + `__Host-` 前缀；HTTP 开发使用独立名称。密码或会话密钥轮换会使旧 Cookie 失效。
+- 登录使用 bcrypt，七天 HMAC 签名 Cookie。Cookie HttpOnly、SameSite=Strict；生产公网与 HTTPS 为 Secure + `__Host-` 前缀，局域网明文 HTTP（如 `192.168.x.x`）与 HTTP 开发各自使用独立非 Secure 名称。密码或会话密钥轮换会使旧 Cookie 失效。
 - 登录、退出、设置与错误标记写接口均要求同源 Origin，写接口还要求有效会话。凭据不完整时关闭访问。页面布局与页面查询分别鉴权，覆盖 App Router 并行渲染。
 - 停用列表由环境变量与数据库取并集，命中返回 410。暂停返回 200、accepted=0、rejected=批量条数并下发 retryAfterSec；按既定实例协议，这会丢弃该批次，暂停适合应急止损，不能作为无损背压。
 - `INGEST_PAUSED=true/false` 显式覆盖数据库暂停；留空沿用数据库。设置缓存最多 5 分钟，本进程修改立即失效。

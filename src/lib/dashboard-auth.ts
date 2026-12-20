@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes } from "node:crypto";
 import { compare } from "bcryptjs";
+import { isLanHttpOrigin } from "@/lib/http";
 import { safeEqual } from "@/lib/secure-compare";
 
 export const SESSION_MAX_AGE = 7 * 86_400;
@@ -32,16 +33,29 @@ export function verifyDashboardSession(token: string | undefined, config: AuthCo
     && safeEqual(parts[3], signature(parts.slice(0, 3).join("."), config));
 }
 
-export function sessionCookieName(): string {
-  return process.env.NODE_ENV === "production" ? "__Host-wn-telemetry" : "wn-telemetry-dev";
+export function isSecureSessionCookie(headers?: Headers, requestUrl?: string): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  if (!headers) return true;
+  // 局域网明文 HTTP 无法携带 Secure / __Host- Cookie，仅对私网 HTTP 放宽，公网与 HTTPS 保持强制。
+  return !isLanHttpOrigin(headers, requestUrl);
 }
 
-export function sessionCookie(token: string, maxAge = SESSION_MAX_AGE): string {
-  return `${sessionCookieName()}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
+export function sessionCookieNameForHeaders(headers?: Headers, requestUrl?: string): string {
+  if (process.env.NODE_ENV !== "production") return "wn-telemetry-dev";
+  return isSecureSessionCookie(headers, requestUrl) ? "__Host-wn-telemetry" : "wn-telemetry-lan";
+}
+
+export function sessionCookieName(request?: Request): string {
+  return sessionCookieNameForHeaders(request?.headers, request?.url);
+}
+
+export function sessionCookie(token: string, maxAge = SESSION_MAX_AGE, request?: Request): string {
+  const secure = isSecureSessionCookie(request?.headers, request?.url);
+  return `${sessionCookieNameForHeaders(request?.headers, request?.url)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
 }
 
 export function requestIsAuthenticated(request: Request): boolean {
-  const key = `${sessionCookieName()}=`;
+  const key = `${sessionCookieName(request)}=`;
   const cookie = request.headers.get("cookie")?.split(";").map(value => value.trim()).find(value => value.startsWith(key));
   return verifyDashboardSession(cookie?.slice(key.length), getAuthConfig());
 }
